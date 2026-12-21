@@ -1,6 +1,6 @@
 services:
   pjlink-exporter:
-    image: kristofkeppens/pjlink-exporter:latest
+    image: ghcr.io/avxugent/pjlink-exporter:latest
     container_name: pjlink-exporter
     restart: unless-stopped
     ports:

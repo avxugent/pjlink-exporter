@@ -14,7 +14,7 @@ FROM python:3.12-slim
 
 LABEL org.opencontainers.image.title="pjlink-exporter" \
       org.opencontainers.image.description="Prometheus exporter for PJLink projectors and displays" \
-      org.opencontainers.image.source="https://github.com/kristofkeppens/pjlink-exporter"
+      org.opencontainers.image.source="https://github.com/avxugent/pjlink-exporter"
 
 WORKDIR /app
 

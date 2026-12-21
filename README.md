@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/avxugent/pjlink-exporter/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/avxugent/pjlink-exporter/actions/workflows/ci.yml)
 [![Docker build](https://github.com/avxugent/pjlink-exporter/actions/workflows/docker.yml/badge.svg)](https://github.com/avxugent/pjlink-exporter/actions/workflows/docker.yml)
+[![Container image](https://img.shields.io/badge/ghcr.io-avxugent%2Fpjlink--exporter-2496ed?logo=docker&logoColor=white)](https://github.com/avxugent/pjlink-exporter/pkgs/container/pjlink-exporter)
 [![Dependabot](https://img.shields.io/badge/dependabot-enabled-025e8c?logo=dependabot)](https://github.com/avxugent/pjlink-exporter/security/dependabot)
 [![Trivy](https://img.shields.io/badge/image%20scan-trivy-1904da?logo=aqua&logoColor=white)](https://github.com/avxugent/pjlink-exporter/actions/workflows/ci.yml)
 ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue?logo=python&logoColor=white)
@@ -19,7 +20,16 @@ no SNMP MIB — so the same exporter works across brands instead of being tied t
 
 ### Docker
 
-#### Build
+Images are published to the GitHub Container Registry as
+[`ghcr.io/avxugent/pjlink-exporter`](https://github.com/avxugent/pjlink-exporter/pkgs/container/pjlink-exporter)
+(`linux/amd64` and `linux/arm64`; tags `latest`, `master` and the short commit SHA) by
+`.github/workflows/docker.yml` on every push to `master`, after CI passes.
+
+```bash
+docker run -p 9878:9878 ghcr.io/avxugent/pjlink-exporter:latest
+```
+
+#### Build locally
 
 ```bash
 docker build -t pjlink-exporter .

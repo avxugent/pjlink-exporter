@@ -60,8 +60,8 @@ CI (`.github/workflows/`): `ci.yml` (ruff, pytest matrix 3.10–3.14, smoke test
 image scan; also runs weekly and is reused by `docker.yml` so images are only published from a
 green build), `dependency-review.yml`, plus `dependabot.yml` (weekly pip, Docker base image and
 Actions updates). CodeQL uses GitHub's default setup (no workflow file — a `codeql.yml` conflicts
-with it, as found on gude-exporter). `docker.yml` builds and pushes the multiarch image to Docker
-Hub on push to `master` (this repo's default branch — the sibling exporters use `main`).
+with it, as found on gude-exporter). `docker.yml` builds and pushes the multiarch image to GHCR
+(`ghcr.io/avxugent/pjlink-exporter`, authenticated with `GITHUB_TOKEN`) on push to `master` (this repo's default branch — the sibling exporters use `main`).
 
 ## Architecture
 

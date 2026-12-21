@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 #
 # Build and push the pjlink-exporter Docker image (linux/amd64 + linux/arm64)
-# to Docker Hub as kristofkeppens/pjlink-exporter.
+# to GitHub Container Registry as ghcr.io/avxugent/pjlink-exporter.
 #
-# Requires: docker buildx, and `docker login` already done for an account
-# with push access to kristofkeppens/pjlink-exporter.
+# Requires: docker buildx, and `docker login ghcr.io` already done (a PAT with
+# write:packages) for an account with push access to ghcr.io/avxugent/pjlink-exporter.
 #
 # Usage:
 #   ./build-and-push.sh            # tags :latest and :<git-short-sha>
@@ -12,7 +12,7 @@
 
 set -euo pipefail
 
-IMAGE="kristofkeppens/pjlink-exporter"
+IMAGE="ghcr.io/avxugent/pjlink-exporter"
 PLATFORMS="linux/amd64,linux/arm64"
 BUILDER="pjlink-exporter-builder"
 
