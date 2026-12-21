@@ -61,8 +61,7 @@ image scan; also runs weekly and is reused by `docker.yml` so images are only pu
 green build), `dependency-review.yml`, plus `dependabot.yml` (weekly pip, Docker base image and
 Actions updates). CodeQL uses GitHub's default setup (no workflow file — a `codeql.yml` conflicts
 with it, as found on gude-exporter). `docker.yml` builds and pushes the multiarch image to Docker
-Hub on push to `main` — note the repo's default branch is `master`, so that trigger currently
-only fires on the weekly schedule / manual dispatch.
+Hub on push to `master` (this repo's default branch — the sibling exporters use `main`).
 
 ## Architecture
 
