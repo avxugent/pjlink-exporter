@@ -15,7 +15,7 @@ venv/
 env/
 .env
 
-# Config (contains secrets)
+# Config (may contain internal hostnames and a plaintext password fallback)
 config.yaml
 
 # IDE
@@ -27,3 +27,10 @@ config.yaml
 # OS
 .DS_Store
 Thumbs.db
+
+# Test / tooling caches
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+trivy.sarif

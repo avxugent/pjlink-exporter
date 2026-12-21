@@ -45,23 +45,26 @@ Endpoints
 from __future__ import annotations
 
 import argparse
+import html
 import logging
+import math
 import os
 import signal
 import sys
+import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, parse_qsl, urlencode, urlparse
 
 import yaml
 from prometheus_client import (
     CONTENT_TYPE_LATEST,
+    REGISTRY,
     CollectorRegistry,
     Counter,
     Histogram,
     generate_latest,
-    REGISTRY,
 )
 
 from . import bao
@@ -112,7 +115,7 @@ def load_config(path: str) -> dict[str, Any]:
     """
     cfg = dict(_DEFAULT_CONFIG)
 
-    with open(path, "r", encoding="utf-8") as fh:
+    with open(path, encoding="utf-8") as fh:
         data = yaml.safe_load(fh) or {}
 
     cfg.update(data)
@@ -135,13 +138,33 @@ def _device_from_query_params(query_params: dict[str, list[str]]) -> dict[str, A
     :raises ValueError: If a parameter value cannot be converted to its expected type.
     """
     host = query_params["host"][0]
+    if not host:
+        raise ValueError("host must not be empty")
+    port = int(query_params.get("port", [_DEVICE_DEFAULTS["port"]])[0])
+    if not 1 <= port <= 65535:
+        raise ValueError(f"port out of range: {port}")
+    timeout = float(query_params.get("timeout", [_DEVICE_DEFAULTS["timeout"]])[0])
+    if not math.isfinite(timeout) or timeout <= 0:
+        raise ValueError(f"timeout must be a positive number: {timeout}")
     return {
         "host": host,
         "name": query_params.get("name", [host])[0],
-        "port": int(query_params.get("port", [_DEVICE_DEFAULTS["port"]])[0]),
-        "timeout": float(query_params.get("timeout", [_DEVICE_DEFAULTS["timeout"]])[0]),
+        "port": port,
+        "timeout": timeout,
         "password": query_params.get("password", [_DEVICE_DEFAULTS["password"]])[0],
     }
+
+
+def _redact_query(path: str) -> str:
+    """Return the request path with any ``password`` query value masked, for logging."""
+    parsed = urlparse(path)
+    if not parsed.query:
+        return path
+    pairs = [
+        (k, "***" if k == "password" else v)
+        for k, v in parse_qsl(parsed.query, keep_blank_values=True)
+    ]
+    return parsed._replace(query=urlencode(pairs, safe="*")).geturl()
 
 
 def _resolve_passwords(devices: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -197,7 +220,9 @@ def _make_handler(cfg: dict[str, Any]) -> type[BaseHTTPRequestHandler]:
             """Render a minimal HTML landing page with application info."""
             num_devices = len(cfg["devices"])
             device_rows = "".join(
-                f"<tr><td>{dev['name']}</td><td>{dev['host']}</td><td>{dev['port']}</td></tr>"
+                f"<tr><td>{html.escape(str(dev['name']))}</td>"
+                f"<td>{html.escape(str(dev['host']))}</td>"
+                f"<td>{html.escape(str(dev['port']))}</td></tr>"
                 for dev in cfg["devices"]
             )
             device_section = (
@@ -333,6 +358,9 @@ def _make_handler(cfg: dict[str, Any]) -> type[BaseHTTPRequestHandler]:
             self.wfile.write(b"OK")
 
         def log_message(self, fmt: str, *args: Any) -> None:  # type: ignore[override]
+            # The request line can carry ?password=...; never log it verbatim.
+            if args and isinstance(args[0], str) and args[0] == self.requestline:
+                args = (self.requestline.replace(self.path, _redact_query(self.path)), *args[1:])
             logger.debug(
                 "%s - %s",
                 self.address_string(),
@@ -450,7 +478,9 @@ def main(argv: list[str] | None = None) -> None:
     # --- Graceful shutdown ---
     def _handle_signal(signum: int, _frame: Any) -> None:
         logger.info("Received signal %d, shutting down…", signum)
-        httpd.shutdown()
+        # shutdown() blocks until serve_forever() returns; calling it directly
+        # here would deadlock since the handler runs on the serve_forever thread.
+        threading.Thread(target=httpd.shutdown, daemon=True).start()
 
     signal.signal(signal.SIGINT, _handle_signal)
     signal.signal(signal.SIGTERM, _handle_signal)

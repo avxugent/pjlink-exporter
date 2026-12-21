@@ -1,5 +1,13 @@
 # PJLink Exporter
 
+[![CI](https://github.com/avxugent/pjlink-exporter/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/avxugent/pjlink-exporter/actions/workflows/ci.yml)
+[![Docker build](https://github.com/avxugent/pjlink-exporter/actions/workflows/docker.yml/badge.svg)](https://github.com/avxugent/pjlink-exporter/actions/workflows/docker.yml)
+[![Dependabot](https://img.shields.io/badge/dependabot-enabled-025e8c?logo=dependabot)](https://github.com/avxugent/pjlink-exporter/security/dependabot)
+[![Trivy](https://img.shields.io/badge/image%20scan-trivy-1904da?logo=aqua&logoColor=white)](https://github.com/avxugent/pjlink-exporter/actions/workflows/ci.yml)
+![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue?logo=python&logoColor=white)
+![Code style: ruff](https://img.shields.io/badge/lint-ruff-261230?logo=ruff)
+[![License: MIT](https://img.shields.io/github/license/avxugent/pjlink-exporter)](LICENSE)
+
 A Prometheus exporter for PJLink-capable projectors and displays, written in Python.
 
 [PJLink](https://pjlink.jbmia.or.jp/) is a cross-vendor standard protocol for projector/display
@@ -137,3 +145,33 @@ plus the default Python/process collectors.
 - A device that doesn't implement an optional query (e.g. a Class 1 device asked for `FILT`)
   simply omits that metric rather than failing the whole probe — check `pjlink_device` info
   labels or `pjlink_class` to know what a given device should be expected to report.
+
+## Development
+
+```bash
+pip install -r requirements-dev.txt
+ruff check .                      # lint, includes bandit (S) security rules
+pytest --cov                      # unit + fake-device tests (no real projector needed)
+scripts/smoke-test.sh             # starts the real exporter against a stub PJLink device
+pip-audit -r requirements.txt     # known-vulnerable dependencies
+```
+
+The tests run a fake PJLink device on a loopback TCP socket, so they exercise the real socket,
+handshake and md5-auth code paths. Its answers are shaped from the PJLink spec, **not** captured
+from a physical projector — see `CLAUDE.md`.
+
+### CI and security scanning
+
+| Check | Where | What it covers |
+|---|---|---|
+| Ruff | `ci.yml` | lint + static security rules (flake8-bandit) |
+| pytest | `ci.yml` | Python 3.10–3.14 matrix, with coverage |
+| Smoke test | `ci.yml` | real process, endpoints, password redaction, graceful SIGTERM |
+| pip-audit | `ci.yml` (weekly too) | known CVEs in `requirements.txt` |
+| Trivy | `ci.yml` (weekly too) | fixable HIGH/CRITICAL CVEs in the Docker image; SARIF goes to the Security tab |
+| Dependency review | `dependency-review.yml` | blocks PRs that add dependencies with high-severity CVEs |
+| Dependabot | `dependabot.yml` | weekly PRs for pip, Docker base image and GitHub Actions |
+| CodeQL | GitHub default setup | static analysis of the Python code (enable under Settings → Code security) |
+
+`docker.yml` only publishes an image after the whole CI workflow has passed, and rebuilds weekly to
+pick up base-image fixes.

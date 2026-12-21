@@ -39,7 +39,6 @@ import logging
 import socket
 import time
 from dataclasses import dataclass, field
-from typing import Optional
 
 logger = logging.getLogger(__name__)
 
@@ -69,12 +68,12 @@ class ProbeResult:
     """Result of probing a single PJLink device."""
 
     success: bool = False
-    error: Optional[str] = None
+    error: str | None = None
     duration_seconds: float = 0.0
 
-    pjlink_class: Optional[int] = None
+    pjlink_class: int | None = None
     # Raw POWR code: 0=off, 1=on, 2=cooling, 3=warm-up.
-    power_state: Optional[int] = None
+    power_state: int | None = None
     # component name -> 0/1/2, from ERST. Only populated for components the
     # device actually reported.
     errors: dict[str, int] = field(default_factory=dict)
@@ -82,14 +81,14 @@ class ProbeResult:
     # exactly one lamp; PJLink allows up to eight.
     lamps: list[tuple[int, bool]] = field(default_factory=list)
     # Class 2 only (FILT). None if the device is Class 1 or didn't answer.
-    filter_hours: Optional[int] = None
+    filter_hours: int | None = None
 
-    name: Optional[str] = None
-    manufacturer: Optional[str] = None
-    product_name: Optional[str] = None
+    name: str | None = None
+    manufacturer: str | None = None
+    product_name: str | None = None
     # Free-text "other information" (INFO query). Not standardized by PJLink
     # itself, but most vendors — Epson included — put the firmware version here.
-    version: Optional[str] = None
+    version: str | None = None
 
 
 class _ProtocolError(ConnectionError):
@@ -102,7 +101,7 @@ class _PJLinkSession:
     queries against it.
     """
 
-    def __init__(self, sock: socket.socket, password: Optional[str]) -> None:
+    def __init__(self, sock: socket.socket, password: str | None) -> None:
         self._sock = sock
         self._password = password
         self._buf = b""
@@ -136,8 +135,10 @@ class _PJLinkSession:
             if not self._password:
                 raise PermissionError("device requires a password but none is configured")
             seed = parts[2]
-            self._auth_prefix = hashlib.md5(
-                (seed + self._password).encode(_ENCODING)
+            # MD5 is mandated by the PJLink spec for this challenge-response;
+            # not our choice, and not used for anything else.
+            self._auth_prefix = hashlib.md5(  # noqa: S324
+                (seed + self._password).encode(_ENCODING), usedforsecurity=False
             ).hexdigest()
         elif parts[1] != "0":
             raise _ProtocolError(f"unexpected greeting: {greeting!r}")
@@ -158,6 +159,11 @@ class _PJLinkSession:
         self._sock.sendall(f"{prefix}%{klass}{cmd} ?\r".encode(_ENCODING))
         line = self._recv_line()
 
+        # A device answers the first command with ``PJLINK ERRA`` (instead of a
+        # normal response) when the md5 auth prefix doesn't match.
+        if line == "PJLINK ERRA":
+            raise PermissionError("authentication failed (wrong password?)")
+
         expect = f"%{klass}{cmd}="
         if not line.startswith(expect):
             raise _ProtocolError(f"unexpected response to {cmd}: {line!r}")
@@ -171,7 +177,7 @@ class _PJLinkSession:
 def probe_device(
     host: str,
     port: int = DEFAULT_PORT,
-    password: Optional[str] = None,
+    password: str | None = None,
     timeout: float = 10.0,
 ) -> ProbeResult:
     """
@@ -203,13 +209,18 @@ def probe_device(
                 result.pjlink_class = 1
                 logger.debug("CLSS query failed for %s, assuming class 1: %s", host, exc)
 
-            result.power_state = int(session.query("POWR"))
+            # POWR is the one mandatory query: an ERRx or non-numeric answer
+            # here fails the probe instead of escaping as an exception.
+            try:
+                result.power_state = int(session.query("POWR"))
+            except (LookupError, ValueError) as exc:
+                raise _ProtocolError(f"POWR query failed: {exc}") from exc
             result.success = True
 
             try:
                 erst = session.query("ERST")
                 if len(erst) == len(_ERST_COMPONENTS):
-                    result.errors = dict(zip(_ERST_COMPONENTS, (int(c) for c in erst)))
+                    result.errors = dict(zip(_ERST_COMPONENTS, (int(c) for c in erst), strict=True))
                 else:
                     logger.debug("ERST response had unexpected length for %s: %r", host, erst)
             except (LookupError, ValueError) as exc:
@@ -241,7 +252,10 @@ def probe_device(
                 except LookupError as exc:
                     logger.debug("%s query failed for %s: %s", cmd, host, exc)
 
-    except (OSError, _ProtocolError, PermissionError) as exc:
+    # ValueError covers bad inputs that surface inside socket.create_connection()
+    # (an un-encodable hostname, a negative/NaN timeout), so they're reported
+    # as a failed probe rather than breaking the whole scrape.
+    except (OSError, PermissionError, ValueError) as exc:
         result.error = str(exc)
         logger.warning("Probe failed for %s:%d: %s", host, port, exc)
     finally:

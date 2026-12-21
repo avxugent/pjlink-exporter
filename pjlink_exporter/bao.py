@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import logging
 import os
-from typing import Optional
 
 import hvac
 
@@ -32,7 +31,7 @@ BAO_CACERT = os.environ.get("BAO_CACERT") or os.environ.get("VAULT_CACERT")
 BAO_NAMESPACE = os.environ.get("BAO_NAMESPACE") or os.environ.get("VAULT_NAMESPACE")
 
 
-def get_password(hostname: str) -> Optional[str]:
+def get_password(hostname: str) -> str | None:
     """Look up the PJLink password for a device hostname in OpenBao KV.
 
     Returns the password string, or None if the lookup fails for any reason
@@ -48,7 +47,7 @@ def get_password(hostname: str) -> Optional[str]:
 
     # Common path with the hostname as the final segment. strip("/") keeps the
     # path clean when BAO_PATH_PREFIX is empty.
-    secret_path = f"{BAO_PATH_PREFIX}/{hostname}".strip("/")
+    secret_path = f"{BAO_PATH_PREFIX.strip('/')}/{hostname}".strip("/")
 
     try:
         # Construct per call so a token re-rendered into the env by Nomad is
