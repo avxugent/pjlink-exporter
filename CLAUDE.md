@@ -112,6 +112,26 @@ Four files under `pjlink_exporter/`, each with a single responsibility:
   loaded `cfg` dict), and `main()`/CLI argument parsing. Routes: `/` (HTML index), `/probe`,
   `/metrics`, `/healthz`.
 
+### Access control
+
+All optional, all default *off* (open + startup warning), same design as `lw3-exporter` /
+`extronsis-exporter` (Basic auth) and `gude-exporter` (allowlists, RECORD-1536). Parsed once in
+`load_config` (normalised `auth` dict, `ip_network` objects, compiled regexes), so bad values fail
+at startup. Order in `Handler.do_GET`: client allowlist (403) → Basic auth (401) → route.
+`/healthz` is exempt from both.
+- **`auth`** (`PJLINK_AUTH_USERNAME`/`PJLINK_AUTH_PASSWORD` env win): `_authorized()` compares
+  the whole `Authorization` header to the precomputed `Basic base64(user:pass)` with
+  `hmac.compare_digest`. Half-configured (only one of the two) is a startup error.
+- **`allowed_clients`** (`PJLINK_ALLOWED_CLIENTS` env wins): `_client_allowed()` against
+  `self.client_address[0]` (IPv4-mapped IPv6 normalised). `X-Forwarded-For` is deliberately not
+  trusted — in production the exporter sits behind the `pjlinkexporter{dev,prd}.ugent.be` load
+  balancer, so there it'd only see the LB's address.
+- **`allowed_hosts` / `allowed_ports`** (default `[4352]`): `_target_allowed()` is checked in
+  `_handle_probe` for URL-parameter mode only, *before* `_resolve_passwords`, so rejected targets
+  never trigger an OpenBao lookup. Config-file devices are never checked. `config.example.yaml`
+  (the image default) ships `proj\d+\.(private\.)?ugent\.be` — matches every projector hostname in
+  SAM as of 2026-12 (`proj` + 7 digits, Epson and NEC).
+
 ### The two probing modes (both always active, can combine)
 
 - **Config-file mode**: plain `GET /probe` scrapes every device listed under `devices:` in the

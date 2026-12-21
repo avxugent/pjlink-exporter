@@ -9,6 +9,56 @@ listen_host: "0.0.0.0"
 # Port the HTTP server listens on.
 listen_port: 9878
 
+# ── HTTP authentication ───────────────────────────────────────────────────────
+
+# HTTP Basic auth protecting /, /probe and /metrics (/healthz stays open).
+# Disabled when omitted. Env vars PJLINK_AUTH_USERNAME / PJLINK_AUTH_PASSWORD
+# override these values — prefer them over a plaintext password in this file.
+# The exporter serves plain HTTP, so run it behind a TLS-terminating reverse proxy.
+#
+# Prometheus side:
+#   scrape_configs:
+#     - job_name: pjlink
+#       metrics_path: /probe
+#       basic_auth:
+#         username: prometheus
+#         password_file: /etc/prometheus/pjlink.pass
+#
+# auth:
+#   username: prometheus
+#   password: change-me
+
+# ── Client IP allowlist ───────────────────────────────────────────────────────
+
+# Only these source IPs/CIDRs may call /, /probe and /metrics (others get 403;
+# /healthz stays open). Use this to limit access to your Prometheus server.
+# Env var PJLINK_ALLOWED_CLIENTS (comma-separated) overrides. Behind a reverse
+# proxy the exporter sees the proxy's address, not the real client's — enforce
+# the ACL at the proxy in that case. Empty = any client (a warning is logged).
+#
+# allowed_clients:
+#   - 10.1.2.3
+#   - 10.1.0.0/24
+
+# ── URL-mode target restrictions ──────────────────────────────────────────────
+
+# Restrict which targets GET /probe?host=... may contact. Without this, any
+# caller can make the exporter connect to an arbitrary host and answer its
+# PJLink auth challenge with the OpenBao password stored for that hostname.
+# Regexes are fullmatch()ed against the literal host string (no DNS resolution
+# — anchor them tightly). Rejected requests get 403. Empty/omitted =
+# unrestricted (a warning is logged at startup). Devices listed under
+# `devices:` below are never checked.
+#
+# Default: projectors named proj<digits> under .ugent.be or .private.ugent.be,
+# e.g. proj0503001.private.ugent.be, proj5604001.ugent.be. Add literal
+# IPs/hosts as extra entries, e.g. '192\.168\.1\.10'.
+allowed_hosts:
+  - 'proj\d+\.(private\.)?ugent\.be'
+
+# Ports URL mode may target (only enforced when allowed_hosts is set).
+allowed_ports: [4352]
+
 # ── Logging ───────────────────────────────────────────────────────────────────
 
 # Minimum log level: DEBUG | INFO | WARNING | ERROR | CRITICAL

@@ -13,9 +13,15 @@ STUB_PORT="${STUB_PORT:-19879}"
 BASE="http://127.0.0.1:${PORT}"
 cd "$(dirname "$0")/.."
 LOG_DIR="$(mktemp -d)"
-trap 'kill "${pid:-}" "${stub:-}" 2>/dev/null; rm -rf "$LOG_DIR"' EXIT
+trap 'kill "${pid:-}" "${stub:-}" "${pid2:-}" "${pid3:-}" "${pid4:-}" 2>/dev/null; rm -rf "$LOG_DIR"' EXIT
 
 fail=0
+wait_up() { # wait_up <port>
+    for _ in $(seq 1 30); do
+        curl -s -m 1 -o /dev/null "http://127.0.0.1:$1/healthz" && return
+        sleep 0.5
+    done
+}
 check() { # check <description> <expected-http-code> <curl args...>
     local desc="$1" want="$2"
     shift 2
@@ -78,14 +84,13 @@ S(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
 PY
 stub=$!
 
-"$PYTHON" -m pjlink_exporter -c config.example.yaml --host 127.0.0.1 --port "$PORT" \
+# Open config (no auth/allowlists): the stub device lives on 127.0.0.1, which the
+# shipped example config's allowed_hosts would (correctly) reject.
+printf 'devices: []\n' >"$LOG_DIR/open.yaml"
+"$PYTHON" -m pjlink_exporter -c "$LOG_DIR/open.yaml" --host 127.0.0.1 --port "$PORT" \
     --log-level DEBUG >"$LOG_DIR/exporter.log" 2>&1 &
 pid=$!
-
-for _ in $(seq 1 30); do
-    curl -s -m 1 -o /dev/null "$BASE/healthz" && break
-    sleep 0.5
-done
+wait_up "$PORT"
 
 PROBE="$BASE/probe?host=127.0.0.1&port=${STUB_PORT}&name=stub&password=s3cret"
 check    "healthz"                     200 "$BASE/healthz"
@@ -107,6 +112,40 @@ contains "dead device reports 0"       'probe_success{device="d",host="127.0.0.1
 contains "self-metrics count probes"   'pjlink_exporter_probe_requests_total{result="success"}' \
     "$BASE/metrics"
 absent   "password not in access log"  's3cret' "$LOG_DIR/exporter.log"
+
+# Access control, each on its own instance:
+#   PORT+2: Basic auth via env vars      PORT+3: client allowlist excluding us
+#   PORT+4: shipped example config (allowed_hosts = proj*.ugent.be, port 4352)
+P2=$((PORT + 2)); P3=$((PORT + 3)); P4=$((PORT + 4))
+PJLINK_AUTH_USERNAME=prom PJLINK_AUTH_PASSWORD=hunter2 \
+    "$PYTHON" -m pjlink_exporter -c "$LOG_DIR/open.yaml" --host 127.0.0.1 --port "$P2" \
+    >"$LOG_DIR/exporter2.log" 2>&1 &
+pid2=$!
+PJLINK_ALLOWED_CLIENTS=203.0.113.0/24 \
+    "$PYTHON" -m pjlink_exporter -c "$LOG_DIR/open.yaml" --host 127.0.0.1 --port "$P3" \
+    >"$LOG_DIR/exporter3.log" 2>&1 &
+pid3=$!
+"$PYTHON" -m pjlink_exporter -c config.example.yaml --host 127.0.0.1 --port "$P4" \
+    >"$LOG_DIR/exporter4.log" 2>&1 &
+pid4=$!
+for p in "$P2" "$P3" "$P4"; do wait_up "$p"; done
+
+A="http://127.0.0.1:${P2}"
+check    "auth: no credentials"           401 "$A/metrics"
+check    "auth: wrong password"           401 -u prom:nope "$A/metrics"
+check    "auth: right password"           200 -u prom:hunter2 "$A/metrics"
+check    "auth: probe needs credentials"  401 "$A/probe?host=127.0.0.1&port=${STUB_PORT}"
+contains "auth: probe with credentials"   'probe_success{device="127.0.0.1",host="127.0.0.1"} 1.0' \
+    "http://prom:hunter2@127.0.0.1:${P2}/probe?host=127.0.0.1&port=${STUB_PORT}&password=s3cret"
+check    "auth: healthz stays open"       200 "$A/healthz"
+check    "client outside allowed_clients" 403 "http://127.0.0.1:${P3}/metrics"
+check    "probe from disallowed client"   403 "http://127.0.0.1:${P3}/probe?host=proj1.ugent.be"
+check    "healthz open to any client"     200 "http://127.0.0.1:${P3}/healthz"
+check    "example: host outside allowed"  403 "http://127.0.0.1:${P4}/probe?host=127.0.0.1&port=${STUB_PORT}"
+check    "example: lookalike host"        403 "http://127.0.0.1:${P4}/probe?host=proj1.ugent.be.evil.com"
+check    "example: port outside allowed"  403 "http://127.0.0.1:${P4}/probe?host=proj1.ugent.be&port=22"
+contains "example: warns auth is off"     'HTTP auth NOT configured' "file://$LOG_DIR/exporter4.log"
+kill -TERM "$pid2" "$pid3" "$pid4" 2>/dev/null; wait "$pid2" "$pid3" "$pid4" 2>/dev/null
 
 # SIGTERM must stop the server promptly.
 kill -TERM "$pid"
