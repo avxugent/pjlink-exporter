@@ -57,11 +57,14 @@ and recording what it `received`. The canned answers are shaped from the PJLink 
 captured from a real projector — passing tests don't prove a given vendor's quirks are handled.
 
 CI (`.github/workflows/`): `ci.yml` (ruff, pytest matrix 3.10–3.14, smoke test, pip-audit, Trivy
-image scan; also runs weekly and is reused by `docker.yml` so images are only published from a
+image scan; also runs weekly and is reused by `publish.yml` so images are only published from a
 green build), `dependency-review.yml`, plus `dependabot.yml` (weekly pip, Docker base image and
 Actions updates). CodeQL uses GitHub's default setup (no workflow file — a `codeql.yml` conflicts
-with it, as found on gude-exporter). `docker.yml` builds and pushes the multiarch image to GHCR
-(`ghcr.io/avxugent/pjlink-exporter`, authenticated with `GITHUB_TOKEN`) on push to `master` (this repo's default branch — the sibling exporters use `main`).
+with it, as found on gude-exporter). `publish.yml` builds and pushes the multiarch image to GHCR
+(`ghcr.io/avxugent/pjlink-exporter`, authenticated with `GITHUB_TOKEN`) on push to `master` (this repo's default branch — the sibling exporters use `main`). It's named
+`publish.yml` rather than the fleet's usual `docker.yml` because GitHub's record of the original
+`docker.yml` workflow got stuck (runs queued forever with no jobs, couldn't be cancelled) in
+December 2026; renaming the file registers it as a fresh workflow.
 
 ## Architecture
 

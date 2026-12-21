@@ -1,7 +1,7 @@
 # PJLink Exporter
 
 [![CI](https://github.com/avxugent/pjlink-exporter/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/avxugent/pjlink-exporter/actions/workflows/ci.yml)
-[![Docker build](https://github.com/avxugent/pjlink-exporter/actions/workflows/docker.yml/badge.svg)](https://github.com/avxugent/pjlink-exporter/actions/workflows/docker.yml)
+[![Docker build](https://github.com/avxugent/pjlink-exporter/actions/workflows/publish.yml/badge.svg)](https://github.com/avxugent/pjlink-exporter/actions/workflows/publish.yml)
 [![Container image](https://img.shields.io/badge/ghcr.io-avxugent%2Fpjlink--exporter-2496ed?logo=docker&logoColor=white)](https://github.com/avxugent/pjlink-exporter/pkgs/container/pjlink-exporter)
 [![Dependabot](https://img.shields.io/badge/dependabot-enabled-025e8c?logo=dependabot)](https://github.com/avxugent/pjlink-exporter/security/dependabot)
 [![Trivy](https://img.shields.io/badge/image%20scan-trivy-1904da?logo=aqua&logoColor=white)](https://github.com/avxugent/pjlink-exporter/actions/workflows/ci.yml)
@@ -23,7 +23,7 @@ no SNMP MIB — so the same exporter works across brands instead of being tied t
 Images are published to the GitHub Container Registry as
 [`ghcr.io/avxugent/pjlink-exporter`](https://github.com/avxugent/pjlink-exporter/pkgs/container/pjlink-exporter)
 (`linux/amd64` and `linux/arm64`; tags `latest`, `master` and the short commit SHA) by
-`.github/workflows/docker.yml` on every push to `master`, after CI passes.
+`.github/workflows/publish.yml` on every push to `master`, after CI passes.
 
 ```bash
 docker run -p 9878:9878 ghcr.io/avxugent/pjlink-exporter:latest
@@ -183,5 +183,5 @@ from a physical projector — see `CLAUDE.md`.
 | Dependabot | `dependabot.yml` | weekly PRs for pip, Docker base image and GitHub Actions |
 | CodeQL | GitHub default setup | static analysis of the Python code (enable under Settings → Code security) |
 
-`docker.yml` only publishes an image after the whole CI workflow has passed, and rebuilds weekly to
+`publish.yml` only publishes an image after the whole CI workflow has passed, and rebuilds weekly to
 pick up base-image fixes.

@@ -8,7 +8,7 @@ on:
     # Weekly, so newly published CVEs in dependencies / the base image surface
     # even when nobody is pushing.
     - cron: "0 5 * * 1"
-  workflow_call:  # reused by docker.yml to gate image publishing
+  workflow_call:  # reused by publish.yml to gate image publishing
 
 permissions:
   contents: read
