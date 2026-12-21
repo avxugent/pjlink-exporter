@@ -110,6 +110,51 @@ template {
 }
 ```
 
+## Access control
+
+All three are optional and default to off (open, with a startup warning). `/healthz` is never
+restricted, so container/orchestrator liveness checks keep working.
+
+- **`auth`** — HTTP Basic auth for `/`, `/probe` and `/metrics`; wrong or missing credentials get
+  `401`. Set `auth.username`/`auth.password`, or better the `PJLINK_AUTH_USERNAME` /
+  `PJLINK_AUTH_PASSWORD` env vars (they win over the file). The exporter speaks plain HTTP, so
+  only rely on this behind a TLS-terminating proxy.
+- **`allowed_clients`** — IPs/CIDRs that may call `/`, `/probe` and `/metrics`; others get `403`
+  (checked before auth). The `PJLINK_ALLOWED_CLIENTS` env var (comma-separated) overrides the
+  file. Behind a reverse proxy the exporter only sees the proxy's address, so enforce the ACL at
+  the proxy there.
+- **`allowed_hosts` / `allowed_ports`** — restrict URL-parameter mode (`/probe?host=...`): `host`
+  must `fullmatch` one of the regexes (literal string, no DNS) and `port` must be in
+  `allowed_ports` (default `[4352]`); others get `403` and **no OpenBao lookup happens**. Without
+  this, anyone who can reach the exporter can make it connect to an arbitrary host and answer
+  that host's PJLink auth challenge with the password stored for it. Devices under `devices:` are
+  never checked.
+
+```yaml
+auth:                 # or PJLINK_AUTH_USERNAME / PJLINK_AUTH_PASSWORD
+  username: prometheus
+  password: change-me
+allowed_clients:
+  - 10.1.2.3          # Prometheus server
+allowed_hosts:
+  - 'proj\d+\.(private\.)?ugent\.be'   # the shipped default
+allowed_ports: [4352]
+```
+
+The bundled `config.example.yaml` (the image's built-in default) ships exactly this
+`allowed_hosts`/`allowed_ports`, so URL mode only accepts `proj<digits>` hosts under `.ugent.be` /
+`.private.ugent.be` on port 4352 unless you override it. `auth` and `allowed_clients` are off in
+the shipped config. On the Prometheus side, add `basic_auth` to the scrape job when `auth` is set:
+
+```yaml
+scrape_configs:
+  - job_name: pjlink
+    metrics_path: /probe
+    basic_auth:
+      username: prometheus
+      password_file: /etc/prometheus/pjlink.pass
+```
+
 ## Metrics
 
 The exporter exposes device metrics on the `/probe` endpoint.

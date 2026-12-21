@@ -18,7 +18,8 @@ def _write(tmp_path, text):
 def test_defaults_when_file_empty(tmp_path):
     cfg = m.load_config(_write(tmp_path, ""))
     assert cfg == {"listen_host": "0.0.0.0", "listen_port": 9878, "log_level": "INFO",
-                   "devices": []}
+                   "auth": {"username": None, "password": None}, "allowed_clients": [],
+                   "allowed_hosts": [], "allowed_ports": [4352], "devices": []}
 
 
 def test_top_level_override(tmp_path):
