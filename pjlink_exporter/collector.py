@@ -8,7 +8,8 @@ status, lamp hours, and filter hours as Prometheus metrics.
 from __future__ import annotations
 
 import logging
-from typing import Any, Generator, Optional
+from collections.abc import Generator
+from typing import Any
 
 from prometheus_client.core import GaugeMetricFamily, InfoMetricFamily, Metric
 
@@ -163,10 +164,19 @@ class PJLinkCollector:
     # ------------------------------------------------------------------
 
     def _probe(self, dev_cfg: dict[str, Any]) -> ProbeResult:
-        """Probe a single device and return the result."""
-        return probe_device(
-            host=dev_cfg["host"],
-            port=int(dev_cfg.get("port", 4352)),
-            password=dev_cfg.get("password") or None,
-            timeout=float(dev_cfg.get("timeout", 10.0)),
-        )
+        """Probe a single device and return the result.
+
+        Never raises: a bad device entry (e.g. a non-numeric port in the config
+        file) becomes a failed probe for that device only, so the rest of the
+        scrape still goes through.
+        """
+        try:
+            return probe_device(
+                host=dev_cfg["host"],
+                port=int(dev_cfg.get("port", 4352)),
+                password=dev_cfg.get("password") or None,
+                timeout=float(dev_cfg.get("timeout", 10.0)),
+            )
+        except Exception as exc:
+            logger.warning("Probe of %s failed unexpectedly: %s", dev_cfg.get("host"), exc)
+            return ProbeResult(success=False, error=str(exc))

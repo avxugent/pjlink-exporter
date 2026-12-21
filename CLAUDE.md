@@ -41,14 +41,27 @@ docker build -t pjlink-exporter .
 docker compose up -d
 ```
 
-There is **no test suite, linter, or type-checker configured** in this repo (no `pytest`, no
-`pyproject.toml`, no CI lint step — matching extronsis-exporter's setup). The only CI job
-(`.github/workflows/docker.yml`) builds and pushes a multiarch Docker image to Docker Hub on push
-to `main`. Verify changes manually by running the exporter and curling its endpoints (see below).
-`prober.py`'s `probe_device()` needs a real or fake PJLink TCP server to exercise — there's no
-pure-function entry point analogous to extronsis's `extract_version()`; a loopback fake-server
-fixture (canned greeting + responses over a `socket.socketpair()` or a background
-`socketserver.TCPServer`) is the way to unit test it if a test suite gets added.
+```bash
+pip install -r requirements-dev.txt
+ruff check .                    # lint (+ bandit security rules), config in pyproject.toml
+pytest --cov                    # tests/ — fake PJLink device over loopback TCP
+scripts/smoke-test.sh           # real exporter process vs. a stub device; also checks SIGTERM
+pip-audit -r requirements.txt
+```
+
+Tests live in `tests/`, mirroring gude-exporter's layout. `conftest.py` has the `projector`
+fixture: a real `socketserver` TCP server speaking PJLink, programmable per test (`responses`
+per `%<class><CMD>` key — a missing key answers `ERR1`; `raw` for malformed replies; `password`
+to require md5 auth; `greeting`/`greeting_bytes`/`close_after_greeting` for handshake failures)
+and recording what it `received`. The canned answers are shaped from the PJLink spec, **not**
+captured from a real projector — passing tests don't prove a given vendor's quirks are handled.
+
+CI (`.github/workflows/`): `ci.yml` (ruff, pytest matrix 3.10–3.14, smoke test, pip-audit, Trivy
+image scan; also runs weekly and is reused by `docker.yml` so images are only published from a
+green build), `dependency-review.yml`, plus `dependabot.yml` (weekly pip, Docker base image and
+Actions updates). CodeQL uses GitHub's default setup (no workflow file — a `codeql.yml` conflicts
+with it, as found on gude-exporter). `docker.yml` builds and pushes the multiarch image to GHCR
+(`ghcr.io/avxugent/pjlink-exporter`, authenticated with `GITHUB_TOKEN`) on push to `master` (this repo's default branch — the sibling exporters use `main`).
 
 ## Architecture
 
@@ -65,7 +78,9 @@ Four files under `pjlink_exporter/`, each with a single responsibility:
   `FILT`, device-info) is best-effort and independently wrapped so one device declining an
   optional command with `ERR1` ("undefined command") doesn't fail the whole probe. A fresh
   connection is opened per probe rather than pooled, since PJLink servers may drop idle
-  connections and scrapes are infrequent.
+  connections and scrapes are infrequent. An `ERRx` or non-numeric answer to `POWR` fails the
+  probe (it's the mandatory query); `ValueError`s from `socket.create_connection()` (un-encodable
+  hostname, negative/NaN timeout) are also reported as a failed probe rather than raised.
 
   `CLSS` failing (some Class 1 devices don't implement it) is treated as "assume Class 1" rather
   than a probe failure — `FILT` (filter hours) is only attempted for devices that reported Class
@@ -78,7 +93,8 @@ Four files under `pjlink_exporter/`, each with a single responsibility:
   `pjlink_filter_hours`, `pjlink_device` info). `collect()` runs fresh on every scrape (no
   caching), probing every configured device sequentially. Per-device failures don't abort the
   whole scrape — every device gets a `probe_success` value regardless of whether others failed.
-  Purely a protocol-result-to-metric mapper; it takes device dicts with credentials already
+  `_probe()` never raises — a malformed device entry becomes `probe_success 0` for that device
+  only. Purely a protocol-result-to-metric mapper; it takes device dicts with credentials already
   resolved and has no OpenBao/config-fallback logic of its own (that lives in `__main__.py`, see
   below) — kept this way so the collector stays testable without touching `bao.py`.
 
